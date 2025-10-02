@@ -1,59 +1,50 @@
 import requests
-import openai
 import os
 from dotenv import load_dotenv
-import csv
-
 load_dotenv()
-
+import snowflake.connector
+from datetime import datetime
 POLYGON_API_KEY = os.getenv("POLYGON_API_KEY")
+
 LIMIT = 1000
+DS = '2025-10-03'
 
-url = f"https://api.polygon.io/v3/reference/tickers?market=stocks&active=true&order=asc&limit={LIMIT}&sort=ticker&apiKey={POLYGON_API_KEY}"
 
-response = requests.get(url=url)
+def run_stock_job():
+    DS = datetime.now().strftime('%Y-%m-%d')
+    url = f'https://api.polygon.io/v3/reference/tickers?market=stocks&active=true&order=asc&limit={LIMIT}&sort=ticker&apiKey={POLYGON_API_KEY}'
+    response = requests.get(url)
+    tickers = []
 
-tickers = list()
-data = response.json()
-
-if data.get('results'):
-    for ticker in data.get('results'):
+    data = response.json()
+    for ticker in data['results']:
+        ticker['ds'] = DS
         tickers.append(ticker)
 
-while 'next_url' in data:
-    print('requesting next page....', data['next_url'])
-    response = requests.get(data['next_url'] + f'&apiKey={POLYGON_API_KEY}')
-    data = response.json()
-    print(data)
-    if data.get('results'):
-        for ticker in data.get('results'):
+    while 'next_url' in data:
+        print('requesting next page', data['next_url'])
+        response = requests.get(data['next_url'] + f'&apiKey={POLYGON_API_KEY}')
+        data = response.json()
+        print(data)
+        for ticker in data['results']:
+            ticker['ds'] = DS
             tickers.append(ticker)
 
-print(len(tickers))
+    example_ticker =  {'ticker': 'ZWS', 
+        'name': 'Zurn Elkay Water Solutions Corporation', 
+        'market': 'stocks', 
+        'locale': 'us', 
+        'primary_exchange': 'XNYS', 
+        'type': 'CS', 
+        'active': True, 
+        'currency_name': 'usd', 
+        'cik': '0001439288', 
+        'composite_figi': 'BBG000H8R0N8', 	'share_class_figi': 'BBG001T36GB5', 	
+        'last_updated_utc': '2025-09-11T06:11:10.586204443Z',
+        'ds': '2025-09-25'
+        }
 
-example_ticker ={'ticker': 'HTAB', 
-                 'name': 'Hartford Schroders Tax-Aware Bond ETF', 
-                 'market': 'stocks', 
-                 'locale': 'us', 
-                 'primary_exchange': 'ARCX', 
-                 'type': 'ETF', 
-                 'active': True, 
-                 'currency_name': 'usd', 
-                 'cik': '0001501825', 
-                 'composite_figi': 'BBG00KN8FJK2', 
-                 'share_class_figi': 'BBG00KN8FKD7', 
-                 'last_updated_utc': '2025-10-01T06:06:06.417184109Z'}
+    fieldnames = list(example_ticker.keys())
 
-# Write tickers to CSV with the same schema as example_ticker
-csv_columns = list(example_ticker.keys())
-csv_file = 'tickers.csv'
-
-with open(csv_file, 'w', newline='', encoding='utf-8') as csvfile:
-    writer = csv.DictWriter(csvfile, fieldnames=csv_columns)
-    writer.writeheader()
-    for ticker in tickers:
-        # Only write keys that match the schema
-        row = {key: ticker.get(key, '') for key in csv_columns}
-        writer.writerow(row)
-
-print(f"Wrote {len(tickers)} tickers to {csv_file}")
+if __name__ == '__main__':
+    run_stock_job()
